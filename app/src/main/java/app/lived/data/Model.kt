@@ -6,7 +6,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Drawn placeholder pictures for sample memories (until the user adds real photos). */
+/** Drawn pictures used by the how-it-works tour. */
 @Serializable
 enum class Scene { Aurora, Sea, Skating, Sauna, Market, Sunset, Kitchen, Snow }
 
@@ -62,6 +62,10 @@ data class LivedData(
     val remindersEnabled: Boolean = false,
     /** Haptic strength multiplier, 0.5–1.5. */
     val hapticStrength: Float = 1f,
+    /** The how-it-works tour has been seen (or skipped). */
+    val tourSeen: Boolean = false,
+    /** The sample memories older versions shipped with have been removed. */
+    val samplesCleared: Boolean = false,
 ) {
     val activeNotebook: Notebook get() = notebooks.firstOrNull { it.id == activeNotebookId } ?: notebooks.first()
     fun notebook(id: String?): Notebook? = notebooks.firstOrNull { it.id == id }

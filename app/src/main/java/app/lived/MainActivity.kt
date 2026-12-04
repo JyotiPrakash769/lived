@@ -26,6 +26,17 @@ import app.lived.haptics.Haptics
 import app.lived.haptics.LocalHaptics
 import app.lived.system.DeepLink
 import app.lived.ui.LivedApp
+import app.lived.ui.components.corkTexture
+import app.lived.ui.motion.Motion
+import app.lived.ui.tour.Tour
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import app.lived.ui.theme.DarkPalette
 import app.lived.ui.theme.LightPalette
 import app.lived.ui.theme.LivedColors
@@ -70,7 +81,20 @@ class MainActivity : ComponentActivity() {
             val haptics = remember(view) { Haptics(view, vibrator, enabled = { hapticsOn }, strength = { strength }) }
             LivedTheme {
                 CompositionLocalProvider(LocalHaptics provides haptics) {
-                    LivedApp(vm)
+                    val replay by vm.replayTour.collectAsStateWithLifecycle()
+                    Box(Modifier.fillMaxSize().corkTexture()) {
+                        // On a first run the app itself waits behind the tour, so the board's
+                        // pins drop in as the tour fades away.
+                        if (data.tourSeen) LivedApp(vm)
+                        AnimatedVisibility(
+                            visible = !data.tourSeen || replay,
+                            enter = fadeIn(Motion.gentle()) + scaleIn(Motion.gentle(), initialScale = 1.04f),
+                            exit = fadeOut(Motion.gentle()) + scaleOut(Motion.gentle(), targetScale = 1.04f),
+                        ) {
+                            val firstRun = remember { !data.tourSeen }
+                            Tour(firstRun) { title, endsOn, idea -> vm.finishTour(title, endsOn, idea) }
+                        }
+                    }
                 }
             }
         }

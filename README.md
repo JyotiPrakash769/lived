@@ -12,6 +12,8 @@ Kotlin + Jetpack Compose, local-first, no account.
 
 ## What it does
 
+- **How it works.** A short hands-on tour on first launch: write an idea, tick it and feel the
+  stamp land, favourite the memory, then name your first list. Replay it from Settings.
 - **Board.** A cork board home screen: your current list with a tally, a countdown to the
   list's end, a "this weekend" sticky with a shuffle, the year's places stamp, recent
   snapshots, and a quick-add line.
@@ -67,9 +69,10 @@ and a GitHub release with the APK and its SHA-256. Notes come from `docs/release
 | Notebook + add/edit sheet | `ui/notebook/` |
 | Map + postcard sheet | `ui/map/MapScreen.kt`, `assets/map_style.json` (+ `_dark`) |
 | Paper textures, polaroids, stamp, tally, checkbox | `ui/components/` |
-| Data (JSON store, backup, ordering, search) | `data/` (+ tests in `app/src/test/`) |
+| Data (JSON store, starter list, backup, ordering, search) | `data/` (+ tests in `app/src/test/`) |
 | Reminders, widget, deep links | `system/` |
 | Settings + haptics lab | `ui/settings/SettingsSheet.kt` |
+| How-it-works tour | `ui/tour/Tour.kt` |
 
 ## Motion and haptics rules
 

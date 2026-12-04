@@ -56,7 +56,8 @@ class LivedRepository(private val context: Context) {
         runCatching { json.decodeFromString(LivedData.serializer(), file.readText()) }
             .getOrNull()
             ?.takeIf { it.notebooks.isNotEmpty() }
-            ?: SampleData.build()
+            ?.let { Starter.clearSamples(it) }
+            ?: Starter.build()
 
     fun update(transform: (LivedData) -> LivedData) = _state.update(transform)
 
@@ -141,7 +142,8 @@ class LivedRepository(private val context: Context) {
                     }
                 }
             } ?: error("no input")
-            val data = restored?.takeIf { it.notebooks.isNotEmpty() } ?: error("not a Lived backup")
+            val data = restored?.takeIf { it.notebooks.isNotEmpty() }?.let { Starter.clearSamples(it).copy(tourSeen = true) }
+                ?: error("not a Lived backup")
             _state.value = data.copy(
                 items = data.items.map { item ->
                     item.copy(photo = item.photo?.let { File(photosDir, File(it).name).takeIf(File::exists)?.absolutePath })

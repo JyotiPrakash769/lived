@@ -36,7 +36,7 @@ import app.lived.ui.theme.LivedType
 import coil3.compose.AsyncImage
 import java.io.File
 
-/** The item's own photo, or a little drawn scene for the sample data, or an empty frame. */
+/** The item's own photo, or a little drawn scene (used by the tour), or an empty frame. */
 @Composable
 fun ItemPhoto(item: Item, modifier: Modifier = Modifier, shared: Boolean = true) {
     val m = if (shared) modifier.livedSharedElement("photo-${item.id}", RectangleShape) else modifier
@@ -82,7 +82,7 @@ fun Snapshot(
     }
 }
 
-/** Hand-made placeholder pictures used by the sample memories. */
+/** Hand-made pictures used by the how-it-works tour. */
 fun DrawScope.drawScene(scene: Scene) {
     val sx = size.width / 100f
     val sy = size.height / 90f

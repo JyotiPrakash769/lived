@@ -35,8 +35,8 @@ android {
         applicationId = "app.lived"
         minSdk = 33 // Android 13 and above
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
         // Pixels are 64-bit only; x86_64 keeps the emulator working. Drops MapLibre's 32-bit native libs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

@@ -179,6 +179,13 @@ fun SettingsSheet(vm: LivedViewModel, onDismiss: () -> Unit) {
                 )
             }
 
+            // Help
+            Section("Help")
+            Action(R.drawable.ic_notebook, "How Lived works") {
+                vm.replayTour.value = true
+                onDismiss()
+            }
+
             // Your data
             Section("Your data")
             Text(

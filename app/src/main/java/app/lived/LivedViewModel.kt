@@ -58,6 +58,34 @@ class LivedViewModel(app: Application) : AndroidViewModel(app) {
         return id
     }
 
+    /** The how-it-works tour opened again from Settings. */
+    val replayTour = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /**
+     * Ends the tour. On a first run it can also name the first list and put the idea the user
+     * wrote during the tour on it, so they start with something real.
+     */
+    fun finishTour(listTitle: String? = null, endsOn: Long? = null, firstIdea: String? = null) {
+        replayTour.value = false
+        repo.update { d ->
+            var next = d.copy(tourSeen = true)
+            if (listTitle != null) {
+                val title = listTitle.trim().ifEmpty { "My list" }
+                val only = d.notebooks.singleOrNull()?.takeIf { nb -> d.items.none { it.notebookId == nb.id } }
+                next = if (only != null) {
+                    next.copy(notebooks = listOf(only.copy(title = title, endsOn = endsOn)), activeNotebookId = only.id)
+                } else {
+                    val nb = Notebook(UUID.randomUUID().toString(), title, d.notebooks.size, endsOn, System.currentTimeMillis())
+                    next.copy(notebooks = listOf(nb) + d.notebooks, activeNotebookId = nb.id)
+                }
+                firstIdea?.trim()?.takeIf { it.isNotEmpty() }?.let { idea ->
+                    next = next.copy(items = next.items + newItem(next.activeNotebookId, idea))
+                }
+            }
+            next
+        }
+    }
+
     fun setHaptics(on: Boolean) = repo.update { it.copy(hapticsEnabled = on) }
     fun setThemeMode(mode: String) = repo.update { it.copy(themeMode = mode) }
     fun setReminders(on: Boolean) = repo.update { it.copy(remindersEnabled = on) }
