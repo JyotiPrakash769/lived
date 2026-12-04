@@ -1,0 +1,61 @@
+package app.lived
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import app.lived.data.Dates
+import app.lived.data.Item
+import app.lived.data.LivedData
+import app.lived.data.Notebook
+import app.lived.data.Place
+import kotlinx.coroutines.flow.StateFlow
+import java.util.UUID
+
+class LivedViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = (app as LivedApplication).repository
+    val data: StateFlow<LivedData> = repo.state
+
+    /** The board's "pins dropping in" intro plays once per launch, not on every return. */
+    var boardIntroPlayed = false
+
+    fun setActive(notebookId: String) = repo.update { it.copy(activeNotebookId = notebookId) }
+
+    fun toggleLived(itemId: String) = repo.update { d ->
+        d.copy(items = d.items.map { if (it.id == itemId) it.copy(livedOn = if (it.lived) null else Dates.today()) else it })
+    }
+
+    fun toggleFavourite(itemId: String) = repo.update { d ->
+        d.copy(items = d.items.map { if (it.id == itemId) it.copy(favourite = !it.favourite) else it })
+    }
+
+    fun saveItem(item: Item) = repo.update { d ->
+        val exists = d.items.any { it.id == item.id }
+        d.copy(items = if (exists) d.items.map { if (it.id == item.id) item else it } else d.items + item)
+    }
+
+    fun deleteItem(itemId: String) = repo.update { d -> d.copy(items = d.items.filterNot { it.id == itemId }) }
+
+    fun newItem(notebookId: String, title: String = ""): Item =
+        Item(id = UUID.randomUUID().toString(), notebookId = notebookId, title = title, createdAt = System.currentTimeMillis())
+
+    fun quickAdd(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        saveItem(newItem(data.value.activeNotebookId, clean))
+    }
+
+    fun addNotebook(title: String, endsOn: Long?): String {
+        val id = UUID.randomUUID().toString()
+        repo.update { d ->
+            val nb = Notebook(id, title.trim().ifEmpty { "New list" }, d.notebooks.size, endsOn, System.currentTimeMillis())
+            d.copy(notebooks = listOf(nb) + d.notebooks, activeNotebookId = id)
+        }
+        return id
+    }
+
+    fun setHaptics(on: Boolean) = repo.update { it.copy(hapticsEnabled = on) }
+    fun setThemeMode(mode: String) = repo.update { it.copy(themeMode = mode) }
+
+    suspend fun importPhoto(uri: Uri): String? = repo.importPhoto(uri)
+    suspend fun geocode(query: String): Place? = repo.geocode(query)
+}

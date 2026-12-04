@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Lived</string>
+
+    <color name="paper">#FBF6EA</color>
+    <color name="cork">#C49A6C</color>
+    <color name="forest">#2F4B3C</color>
+
+    <style name="Theme.Lived" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.Lived.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/cork</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Lived</item>
+    </style>
+</resources>

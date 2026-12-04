@@ -1,0 +1,56 @@
+{
+  "version": 8,
+  "name": "Lived sketch",
+  "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "omt": { "type": "vector", "url": "https://tiles.openfreemap.org/planet" }
+  },
+  "layers": [
+    { "id": "paper", "type": "background", "paint": { "background-color": "#26221D" } },
+    {
+      "id": "water", "type": "fill", "source": "omt", "source-layer": "water",
+      "paint": { "fill-color": "#191714", "fill-antialias": true }
+    },
+    {
+      "id": "coast", "type": "line", "source": "omt", "source-layer": "water",
+      "paint": { "line-color": "#5E574C", "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 8, 1.2] }
+    },
+    {
+      "id": "rivers", "type": "line", "source": "omt", "source-layer": "waterway", "minzoom": 6,
+      "paint": { "line-color": "#3A352E", "line-width": 0.8 }
+    },
+    {
+      "id": "roads", "type": "line", "source": "omt", "source-layer": "transportation", "minzoom": 8,
+      "filter": ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary"], true, false],
+      "paint": { "line-color": "#38332C", "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 14, 2.5] }
+    },
+    {
+      "id": "borders", "type": "line", "source": "omt", "source-layer": "boundary",
+      "filter": ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]],
+      "paint": { "line-color": "#7A7264", "line-width": 0.9, "line-dasharray": [3, 2] }
+    },
+    {
+      "id": "countries", "type": "symbol", "source": "omt", "source-layer": "place", "maxzoom": 7,
+      "filter": ["==", ["get", "class"], "country"],
+      "layout": {
+        "text-field": ["upcase", ["coalesce", ["get", "name:en"], ["get", "name"]]],
+        "text-font": ["Noto Sans Italic"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 2, 9, 6, 13],
+        "text-letter-spacing": 0.3,
+        "text-max-width": 8
+      },
+      "paint": { "text-color": "#A89F8F", "text-halo-color": "#26221D", "text-halo-width": 1.2 }
+    },
+    {
+      "id": "cities", "type": "symbol", "source": "omt", "source-layer": "place", "minzoom": 4,
+      "filter": ["match", ["get", "class"], ["city", "town"], true, false],
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 4, 10, 10, 14],
+        "text-max-width": 8
+      },
+      "paint": { "text-color": "#A89F8F", "text-halo-color": "#26221D", "text-halo-width": 1.2 }
+    }
+  ]
+}
