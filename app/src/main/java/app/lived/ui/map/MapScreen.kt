@@ -1,5 +1,19 @@
 package app.lived.ui.map
 
+import app.lived.haptics.LocalHaptics
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.core.content.FileProvider
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import android.graphics.Bitmap
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.PointF
 import android.view.Gravity
@@ -107,11 +121,11 @@ private fun defaultMemory(pins: List<Item>): Item? {
 }
 
 @Composable
-fun MapScreen(vm: LivedViewModel, onOpenItem: (Item) -> Unit) {
+fun MapScreen(vm: LivedViewModel, initialMemoryId: String? = null, onOpenItem: (Item) -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val pins = remember(data) { data.items.filter { it.lived && it.place != null }.sortedByDescending { it.livedOn } }
     val pinsState = rememberUpdatedState(pins)
-    var selectedId by rememberSaveable { mutableStateOf(defaultMemory(pins)?.id) }
+    var selectedId by rememberSaveable { mutableStateOf(initialMemoryId?.takeIf { id -> pins.any { it.id == id } } ?: defaultMemory(pins)?.id) }
     val selected = pins.firstOrNull { it.id == selectedId }
     var lastShown by remember { mutableStateOf(selected) }
     if (selected != null) lastShown = selected
@@ -340,6 +354,13 @@ private fun MapPin(cluster: Cluster, selected: Boolean, modifier: Modifier, onCl
 @Composable
 private fun MemorySheet(item: Item, onClose: () -> Unit, onOpen: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHaptics.current
+    // The postcard is recorded into this layer as it draws, with a paper margin around it,
+    // so sharing turns exactly what you see into an image.
+    val postcardLayer = rememberGraphicsLayer()
+    val margin = with(LocalDensity.current) { 22.dp.toPx() }
+    val captureBackground = LivedColors.Cork
     Column(
         Modifier
             .fillMaxWidth()
@@ -358,7 +379,26 @@ private fun MemorySheet(item: Item, onClose: () -> Unit, onOpen: () -> Unit) {
                     item.place?.let { append(" — ").append(it.label) }
                     item.livedOn?.let { append(", ").append(Dates.stamp(it)) }
                 }
-                context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
+                scope.launch {
+                    val uri = runCatching {
+                        val bitmap = postcardLayer.toImageBitmap().asAndroidBitmap()
+                        withContext(Dispatchers.IO) {
+                            val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                            val file = File(dir, "lived-postcard.png")
+                            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                        }
+                    }.getOrNull()
+                    val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, text)
+                    if (uri != null) {
+                        send.setType("image/png").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        send.clipData = ClipData.newRawUri(null, uri)
+                    } else {
+                        send.setType("text/plain")
+                    }
+                    haptics.perform(Haptic.Confirm)
+                    context.startActivity(Intent.createChooser(send, "Share this memory"))
+                }
             }
         }
         // Swapping memories slides the postcard across like flicking through a stack.
@@ -373,7 +413,22 @@ private fun MemorySheet(item: Item, onClose: () -> Unit, onOpen: () -> Unit) {
             label = "memory",
         ) { memory ->
             Column {
-                Postcard(memory, Modifier.padding(top = 10.dp))
+                Postcard(
+                    memory,
+                    Modifier
+                        .padding(top = 10.dp)
+                        .drawWithContent {
+                            if (memory.id == item.id) {
+                                val w = (size.width + 2 * margin).toInt()
+                                val h = (size.height + 2 * margin).toInt()
+                                postcardLayer.record(IntSize(w, h)) {
+                                    drawRect(captureBackground)
+                                    translate(margin, margin) { this@drawWithContent.drawContent() }
+                                }
+                            }
+                            drawContent()
+                        },
+                )
                 Text(memory.title, style = LivedType.Title, modifier = Modifier.padding(top = 14.dp))
                 memory.place?.let { place ->
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

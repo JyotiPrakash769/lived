@@ -32,6 +32,8 @@ data class Item(
     val scene: Scene? = null,
     val favourite: Boolean = false,
     val createdAt: Long = 0,
+    /** Hand-set order in Up next (drag to reorder); null falls back to when it was added. */
+    val position: Double? = null,
 ) {
     val lived: Boolean get() = livedOn != null
 }
@@ -56,6 +58,10 @@ data class LivedData(
     val hapticsEnabled: Boolean = true,
     /** "system", "light" or "dark". */
     val themeMode: String = "system",
+    /** Anniversary notifications ("A year ago today…"). */
+    val remindersEnabled: Boolean = false,
+    /** Haptic strength multiplier, 0.5–1.5. */
+    val hapticStrength: Float = 1f,
 ) {
     val activeNotebook: Notebook get() = notebooks.firstOrNull { it.id == activeNotebookId } ?: notebooks.first()
     fun notebook(id: String?): Notebook? = notebooks.firstOrNull { it.id == id }

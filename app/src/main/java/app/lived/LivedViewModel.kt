@@ -8,6 +8,7 @@ import app.lived.data.Item
 import app.lived.data.LivedData
 import app.lived.data.Notebook
 import app.lived.data.Place
+import app.lived.data.Sections
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
@@ -18,11 +19,15 @@ class LivedViewModel(app: Application) : AndroidViewModel(app) {
     /** The board's "pins dropping in" intro plays once per launch, not on every return. */
     var boardIntroPlayed = false
 
+    /** A notification or widget tap waiting to be handled by the navigation host. */
+    val pendingLink = kotlinx.coroutines.flow.MutableStateFlow<app.lived.system.DeepLink?>(null)
+
     fun setActive(notebookId: String) = repo.update { it.copy(activeNotebookId = notebookId) }
 
-    fun toggleLived(itemId: String) = repo.update { d ->
-        d.copy(items = d.items.map { if (it.id == itemId) it.copy(livedOn = if (it.lived) null else Dates.today()) else it })
-    }
+    fun setLived(itemId: String, lived: Boolean) = repo.update { Sections.setLived(it, itemId, lived, Dates.today()) }
+
+    fun reorder(orderedIds: List<String>) = repo.update { Sections.reorder(it, orderedIds) }
+
 
     fun toggleFavourite(itemId: String) = repo.update { d ->
         d.copy(items = d.items.map { if (it.id == itemId) it.copy(favourite = !it.favourite) else it })
@@ -55,7 +60,13 @@ class LivedViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setHaptics(on: Boolean) = repo.update { it.copy(hapticsEnabled = on) }
     fun setThemeMode(mode: String) = repo.update { it.copy(themeMode = mode) }
+    fun setReminders(on: Boolean) = repo.update { it.copy(remindersEnabled = on) }
+    fun setHapticStrength(value: Float) = repo.update { it.copy(hapticStrength = value.coerceIn(0.5f, 1.5f)) }
 
     suspend fun importPhoto(uri: Uri): String? = repo.importPhoto(uri)
     suspend fun geocode(query: String): Place? = repo.geocode(query)
+    suspend fun placeAt(lat: Double, lng: Double): Place? = repo.placeAt(lat, lng)
+    fun newPhotoFile() = repo.newPhotoFile()
+    suspend fun exportTo(uri: Uri) = repo.exportTo(uri)
+    suspend fun importFrom(uri: Uri) = repo.importFrom(uri)
 }

@@ -4,6 +4,27 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+import java.util.Properties
+
+/**
+ * Release signing. Looked up, in order: keystore.properties in the project root,
+ * ~/lived-signing/keystore.properties, then environment variables (used by CI).
+ * With none of them, release builds fall back to the debug key so they still install.
+ */
+val signingProps: Properties? = listOf(
+    rootProject.file("keystore.properties"),
+    File(System.getProperty("user.home"), "lived-signing/keystore.properties"),
+).firstOrNull { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
+    ?: System.getenv("LIVED_STORE_FILE")?.let { path ->
+        Properties().apply {
+            setProperty("storeFile", path)
+            setProperty("storePassword", System.getenv("LIVED_STORE_PASSWORD"))
+            setProperty("keyAlias", System.getenv("LIVED_KEY_ALIAS"))
+            setProperty("keyPassword", System.getenv("LIVED_KEY_PASSWORD"))
+        }
+    }
+
+
 android {
     namespace = "app.lived"
     compileSdk {
@@ -14,10 +35,21 @@ android {
         applicationId = "app.lived"
         minSdk = 33 // Android 13 and above
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // Pixels are 64-bit only; x86_64 keeps the emulator working. Drops MapLibre's 32-bit native libs.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    signingConfigs {
+        if (signingProps != null) {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -25,9 +57,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so a release build can be installed for testing.
-            // Replace with your own signing config before publishing to Play.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -63,4 +93,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.maplibre)
+
+    testImplementation(libs.junit)
 }

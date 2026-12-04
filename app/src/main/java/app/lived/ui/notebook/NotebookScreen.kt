@@ -11,6 +11,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +57,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -65,6 +76,7 @@ import app.lived.data.Dates
 import app.lived.data.Item
 import app.lived.data.LivedData
 import app.lived.data.Notebook
+import app.lived.data.Sections
 import app.lived.haptics.Haptic
 import app.lived.haptics.LocalHaptics
 import app.lived.ui.components.StatusBarFade
@@ -162,8 +174,14 @@ private fun NotebookPage(
     // then glide down into the lived section.
     var settling by remember { mutableStateOf(setOf<String>()) }
     val items = data.itemsOf(notebook.id)
-    val upNext = items.filter { !it.lived || it.id in settling }.sortedBy { it.createdAt }
-    val lived = items.filter { it.lived && it.id !in settling }.sortedByDescending { it.livedOn }
+    val upNextSorted = Sections.upNext(items, settling)
+    val lived = Sections.lived(items, settling)
+
+    // Drag to reorder Up next. While dragging, the order lives here; it's saved on drop.
+    var dragOrder by remember { mutableStateOf<List<String>?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val upNext = dragOrder?.let { order -> order.mapNotNull { id -> upNextSorted.firstOrNull { it.id == id } } } ?: upNextSorted
 
     val initialIndex = remember {
         val i = upNext.indexOfFirst { it.id == focusItemId }
@@ -178,23 +196,68 @@ private fun NotebookPage(
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
 
+    // LazyColumn normally keeps the first visible row in place by key. When that row is the
+    // one moving between sections, the whole list would follow it and jump. Pinning the
+    // current scroll position for the next layout keeps the page still while rows glide.
+    fun holdScroll() = listState.requestScrollToItem(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+
+    // A second tap right after ticking is almost always a bounce or double tap, not "undo".
+    val tickedAt = remember { mutableMapOf<String, Long>() }
     fun toggle(item: Item) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (item.lived && now - (tickedAt[item.id] ?: 0L) < 600) return
         if (!item.lived) {
+            if (item.id in settling) return
+            tickedAt[item.id] = now
             settling = settling + item.id
-            vm.toggleLived(item.id) // the stamp animation fires the Stamp haptic as it lands
+            vm.setLived(item.id, true) // the stamp animation fires the Stamp haptic as it lands
             scope.launch {
                 delay(950)
+                holdScroll()
                 settling = settling - item.id
             }
         } else {
             haptics.perform(Haptic.Unstamp)
-            vm.toggleLived(item.id)
+            holdScroll()
+            settling = settling - item.id
+            vm.setLived(item.id, false)
         }
     }
 
+    val upNextState = rememberUpdatedState(upNext)
+    fun dragBy(delta: Float) {
+        val id = draggingId ?: return
+        dragOffset += delta
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val current = visible.firstOrNull { it.key == id } ?: return
+        val middle = current.offset + dragOffset + current.size / 2f
+        val target = visible.firstOrNull { info ->
+            info.key != id && upNextState.value.any { it.id == info.key } && middle > info.offset && middle < info.offset + info.size
+        } ?: return
+        val order = upNextState.value.map { it.id }.toMutableList()
+        val from = order.indexOf(id)
+        val to = order.indexOf(target.key as String)
+        if (from < 0 || to < 0) return
+        order.add(to, order.removeAt(from))
+        dragOffset += current.offset - target.offset
+        dragOrder = order
+        haptics.perform(Haptic.Tick)
+    }
+
+    fun endDrag() {
+        dragOrder?.let(vm::reorder)
+        draggingId = null
+        dragOffset = 0f
+        dragOrder = null
+    }
+
     val placement = spring(dampingRatio = 0.86f, stiffness = 300f, visibilityThreshold = IntOffset.VisibilityThreshold)
-    fun Modifier.animated(scope: LazyItemScope) = with(scope) {
-        this@animated.animateItem(fadeInSpec = spring(stiffness = 400f), placementSpec = placement, fadeOutSpec = spring(stiffness = 600f))
+    fun Modifier.animated(scope: LazyItemScope, dragging: Boolean = false) = with(scope) {
+        this@animated.animateItem(
+            fadeInSpec = spring(stiffness = 400f),
+            placementSpec = if (dragging) null else placement,
+            fadeOutSpec = spring(stiffness = 600f),
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -203,11 +266,62 @@ private fun NotebookPage(
             contentPadding = PaddingValues(bottom = 170.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "header") { Header(data, notebook, items, onSwitch) }
+            item(key = "header") { Header(data, notebook, items, onSwitch, onOpenItem = { onEdit(it, false) }) }
             if (upNext.isNotEmpty()) {
                 item(key = "label-next") { SectionLabel("UP NEXT", Modifier.animated(this)) }
                 items(upNext, key = { it.id }) { item ->
-                    TodoRow(item, onToggle = { toggle(item) }, onOpen = { onEdit(item, false) }, modifier = Modifier.animated(this))
+                    val dragging = item.id == draggingId
+                    val lift by animateFloatAsState(if (dragging) 1f else 0f, Motion.snappy(), label = "lift")
+                    TodoRow(
+                        item,
+                        onToggle = { toggle(item) },
+                        onOpen = { onEdit(item, false) },
+                        modifier = Modifier
+                            .zIndex(if (dragging) 1f else 0f)
+                            .animated(this, dragging)
+                            .graphicsLayer {
+                                translationY = if (dragging) dragOffset else 0f
+                                scaleX = 1f + 0.03f * lift
+                                scaleY = 1f + 0.03f * lift
+                                shadowElevation = 12.dp.toPx() * lift
+                                shape = RoundedCornerShape(6.dp)
+                                clip = false
+                            }
+                            .background(LivedColors.Paper.copy(alpha = lift))
+                            .pointerInput(item.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        if (item.lived) return@detectDragGesturesAfterLongPress
+                                        haptics.perform(Haptic.LongPress)
+                                        dragOrder = upNextState.value.map { it.id }
+                                        draggingId = item.id
+                                        dragOffset = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        if (draggingId != null) {
+                                            change.consume()
+                                            dragBy(amount.y)
+                                        }
+                                    },
+                                    onDragEnd = { endDrag() },
+                                    onDragCancel = { endDrag() },
+                                )
+                            }
+                            .semantics {
+                                customActions = listOfNotNull(
+                                    CustomAccessibilityAction("Move up") {
+                                        val order = upNextState.value.map { it.id }.toMutableList()
+                                        val i = order.indexOf(item.id)
+                                        if (i > 0) { order.add(i - 1, order.removeAt(i)); vm.reorder(order); true } else false
+                                    },
+                                    CustomAccessibilityAction("Move down") {
+                                        val order = upNextState.value.map { it.id }.toMutableList()
+                                        val i = order.indexOf(item.id)
+                                        if (i in 0 until order.lastIndex) { order.add(i + 1, order.removeAt(i)); vm.reorder(order); true } else false
+                                    },
+                                )
+                            },
+                    )
                 }
             }
             if (lived.isNotEmpty()) {
@@ -263,9 +377,16 @@ private fun NotebookPage(
 }
 
 @Composable
-private fun Header(data: LivedData, notebook: Notebook, items: List<Item>, onSwitch: (String) -> Unit) {
+private fun Header(
+    data: LivedData,
+    notebook: Notebook,
+    items: List<Item>,
+    onSwitch: (String) -> Unit,
+    onOpenItem: (Item) -> Unit,
+) {
     val haptics = LocalHaptics.current
     var menu by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     val livedCount = items.count { it.lived }
     Column(
         Modifier
@@ -299,11 +420,11 @@ private fun Header(data: LivedData, notebook: Notebook, items: List<Item>, onSwi
             }
         }
         Row(
-            Modifier.padding(top = 8.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TallyMarks(minOf(livedCount, 15))
+            TallyMarks(minOf(livedCount, 15), Modifier.clearAndSetSemantics {})
             Text("$livedCount of ${items.size} lived", style = LivedType.Small.copy(fontSize = 13.sp))
             notebook.endsOn?.let { ends ->
                 val days = Dates.daysLeft(ends)
@@ -312,6 +433,23 @@ private fun Header(data: LivedData, notebook: Notebook, items: List<Item>, onSwi
                     style = LivedType.Hand.copy(fontSize = 19.sp, color = LivedColors.Forest),
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .offset(x = 44.dp)
+                    .size(40.dp)
+                    .springClick(haptic = Haptic.Open, onClickLabel = "Search all lists") { searching = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_search), "Search", tint = LivedColors.Muted, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+    if (searching) {
+        SearchSheet(data, onDismiss = { searching = false }) { item ->
+            searching = false
+            if (item.notebookId != notebook.id) onSwitch(item.notebookId)
+            onOpenItem(item)
         }
     }
 }
@@ -344,7 +482,7 @@ private fun TodoRow(item: Item, onToggle: () -> Unit, onOpen: () -> Unit, modifi
             Text(sub, style = LivedType.Small)
         }
         if (item.lived && item.livedOn != null) {
-            LivedStamp(Dates.stamp(item.livedOn), animateIn = true, small = true, modifier = Modifier.padding(end = 12.dp))
+            LivedStamp(Dates.stamp(item.livedOn), animateIn = true, small = true, modifier = Modifier.padding(end = 52.dp))
         }
     }
 }

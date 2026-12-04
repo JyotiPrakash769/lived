@@ -107,6 +107,7 @@ import app.lived.ui.components.springClick
 import app.lived.ui.motion.Motion
 import app.lived.ui.motion.livedSharedBounds
 import app.lived.ui.theme.Fraunces
+import app.lived.ui.settings.SettingsSheet
 import app.lived.ui.theme.LivedColors
 import app.lived.ui.theme.LivedType
 import kotlinx.coroutines.delay
@@ -193,7 +194,7 @@ fun BoardScreen(
         }
     }
     if (showSettings) {
-        SettingsSheet(data.hapticsEnabled, data.themeMode, onSet = vm::setHaptics, onTheme = vm::setThemeMode) { showSettings = false }
+        SettingsSheet(vm) { showSettings = false }
     }
 }
 
@@ -651,66 +652,6 @@ private fun NewListDialog(onDismiss: () -> Unit, onCreate: (String, Long?) -> Un
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = LivedColors.Muted) } },
     )
-}
-
-@Composable
-private fun SettingsSheet(
-    hapticsOn: Boolean,
-    themeMode: String,
-    onSet: (Boolean) -> Unit,
-    onTheme: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptics = LocalHaptics.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = LivedColors.Paper) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text("Settings", style = LivedType.Title)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Haptics", style = LivedType.Body.copy(fontSize = 15.sp))
-                    Text("Feel stamps, ticks, shuffles and pins", style = LivedType.Small)
-                }
-                Switch(
-                    checked = hapticsOn,
-                    onCheckedChange = {
-                        onSet(it)
-                        haptics.perform(Haptic.Toggle)
-                    },
-                    colors = SwitchDefaults.colors(checkedTrackColor = LivedColors.Forest, checkedThumbColor = LivedColors.Paper),
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Appearance", style = LivedType.Body.copy(fontSize = 15.sp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "System", "light" to "Day", "dark" to "Night").forEach { (mode, label) ->
-                        FilterChip(
-                            selected = themeMode == mode,
-                            onClick = {
-                                if (themeMode != mode) {
-                                    onTheme(mode)
-                                    haptics.perform(Haptic.Toggle)
-                                }
-                            },
-                            label = { Text(label) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = LivedColors.Forest,
-                                selectedLabelColor = LivedColors.Paper,
-                            ),
-                        )
-                    }
-                }
-            }
-            Text("Lived · version 0.2.0", style = LivedType.Small.copy(fontFamily = Fraunces, color = LivedColors.Muted))
-            Spacer(Modifier.height(8.dp))
-        }
-    }
 }
 
 @Suppress("unused")

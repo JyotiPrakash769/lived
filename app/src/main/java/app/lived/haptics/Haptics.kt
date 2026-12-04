@@ -53,6 +53,8 @@ class Haptics(
     private val view: View,
     private val vibrator: Vibrator?,
     private val enabled: () -> Boolean,
+    /** 0.5–1.5, from Settings. Scales every primitive so the whole set stays in proportion. */
+    private val strength: () -> Float = { 1f },
 ) {
     private val attributes = VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)
 
@@ -72,7 +74,8 @@ class Haptics(
         val v = vibrator ?: return false
         if (steps.any { it.primitive !in supported }) return false
         val composition = VibrationEffect.startComposition()
-        steps.forEach { composition.addPrimitive(it.primitive, it.scale, it.delayMs) }
+        val k = strength()
+        steps.forEach { composition.addPrimitive(it.primitive, (it.scale * k).coerceIn(0.05f, 1f), it.delayMs) }
         v.vibrate(composition.compose(), attributes)
         return true
     }
@@ -81,8 +84,12 @@ class Haptics(
         view.performHapticFeedback(constant)
     }
 
-    fun perform(kind: Haptic) {
-        if (!enabled()) return
+    /** True when this phone plays the full primitive set (Pixel 6 and later, for example). */
+    val rich: Boolean get() = supported.size == 8
+
+    /** [force] plays even with haptics switched off, for the Settings preview. */
+    fun perform(kind: Haptic, force: Boolean = false) {
+        if (!force && !enabled()) return
         when (kind) {
             Haptic.Tap ->
                 if (!play(Step(PRIMITIVE_TICK, 0.55f))) system(HapticFeedbackConstants.VIRTUAL_KEY)

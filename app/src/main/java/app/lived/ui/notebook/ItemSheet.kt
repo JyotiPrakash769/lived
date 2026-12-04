@@ -34,7 +34,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import android.media.ExifInterface
 import androidx.compose.material3.DatePicker
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -98,13 +103,56 @@ fun ItemSheet(vm: LivedViewModel, initial: Item, isNew: Boolean, onDismiss: () -
     var confirmDelete by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
 
+    val context = LocalContext.current
+
+    // A photo's GPS tag fills in the place, unless you've already typed one.
+    fun placeFromPhoto(path: String) {
+        if (place != null || placeQuery.isNotBlank()) return
+        scope.launch {
+            val latLong = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = FloatArray(2)
+                    if (ExifInterface(path).getLatLong(out)) doubleArrayOf(out[0].toDouble(), out[1].toDouble()) else null
+                }.getOrNull()
+            } ?: return@launch
+            vm.placeAt(latLong[0], latLong[1])?.let { found ->
+                if (place == null && placeQuery.isBlank()) {
+                    place = found
+                    placeQuery = found.label
+                    haptics.perform(Haptic.Pin)
+                }
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             vm.importPhoto(uri)?.let {
                 photo = it
                 haptics.perform(Haptic.Confirm)
+                placeFromPhoto(it)
             }
         }
+    }
+
+    // The camera writes straight into private storage through our FileProvider.
+    var pendingShot by remember { mutableStateOf<java.io.File?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val file = pendingShot
+        pendingShot = null
+        if (saved && file != null && file.length() > 0) {
+            photo = file.absolutePath
+            haptics.perform(Haptic.Confirm)
+            placeFromPhoto(file.absolutePath)
+        } else {
+            file?.delete()
+        }
+    }
+    fun takePhoto() {
+        val file = vm.newPhotoFile()
+        pendingShot = file
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        runCatching { camera.launch(uri) }.onFailure { pendingShot = null; haptics.perform(Haptic.Reject) }
     }
 
     fun close() {
@@ -220,10 +268,13 @@ fun ItemSheet(vm: LivedViewModel, initial: Item, isNew: Boolean, onDismiss: () -
                     Tape(Modifier.align(Alignment.TopCenter).padding(top = 0.dp), width = 60.dp, rotation = -3f)
                 }
             }
-            SheetAction(
-                icon = R.drawable.ic_photo,
-                text = if (photo != null) "Change photo" else "Add a photo",
-            ) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetAction(icon = R.drawable.ic_camera, text = "Take a photo") { takePhoto() }
+                SheetAction(
+                    icon = R.drawable.ic_photo,
+                    text = if (photo != null) "Choose another" else "Choose photo",
+                ) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(

@@ -1,5 +1,7 @@
 package app.lived.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -146,6 +148,7 @@ fun LivedStamp(
                 alpha = v.coerceIn(0f, 1f)
                 rotationZ = rotation - 10f * (1f - v)
             }
+            .clearAndSetSemantics { contentDescription = "Lived on $date" }
             .border(2.dp, LivedColors.Forest, RoundedCornerShape(4.dp))
             .padding(horizontal = if (small) 6.dp else 8.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -168,7 +171,8 @@ fun HeartButton(favourite: Boolean, onToggle: () -> Unit, modifier: Modifier = M
     Box(
         modifier
             .size(44.dp)
-            .springClick(haptic = if (favourite) Haptic.Tap else Haptic.Heart, onClickLabel = "Favourite", onClick = onToggle),
+            .springClick(haptic = if (favourite) Haptic.Tap else Haptic.Heart, onClickLabel = "Favourite", onClick = onToggle)
+            .semantics { stateDescription = if (favourite) "Favourite" else "Not a favourite" },
         contentAlignment = Alignment.Center,
     ) {
         Icon(

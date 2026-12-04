@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lived.system.DeepLink
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
@@ -44,7 +47,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable object BoardRoute
 @Serializable data class NotebookRoute(val notebookId: String, val focusItemId: String? = null)
-@Serializable object MapRoute
+@Serializable data class MapRoute(val memoryId: String? = null)
 
 private fun NavDestination?.tabIndex(): Int = when {
     this == null -> 0
@@ -56,10 +59,10 @@ private fun NavDestination?.tabIndex(): Int = when {
 private fun NavController.openNotebook(id: String, focus: String?) =
     navigate(NotebookRoute(id, focus)) { popUpTo<BoardRoute>() }
 
-private fun NavController.openMap() =
-    navigate(MapRoute) {
+private fun NavController.openMap(memoryId: String? = null) =
+    navigate(MapRoute(memoryId)) {
         popUpTo<BoardRoute>()
-        launchSingleTop = true
+        launchSingleTop = memoryId == null
     }
 
 /*
@@ -88,6 +91,20 @@ fun LivedApp(vm: LivedViewModel) {
     val entry by nav.currentBackStackEntryAsState()
     val tab = entry?.destination.tabIndex()
 
+    // Notification and widget taps land here once the nav graph exists.
+    val link by vm.pendingLink.collectAsStateWithLifecycle()
+    LaunchedEffect(link) {
+        when (val l = link) {
+            is DeepLink.Memory -> nav.openMap(l.itemId)
+            is DeepLink.Page -> {
+                vm.setActive(l.notebookId)
+                nav.openNotebook(l.notebookId, l.itemId)
+            }
+            null -> return@LaunchedEffect
+        }
+        vm.pendingLink.value = null
+    }
+
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
             Box(Modifier.fillMaxSize().background(LivedColors.Cork)) {
@@ -115,9 +132,10 @@ fun LivedApp(vm: LivedViewModel) {
                             NotebookScreen(vm, route.notebookId, route.focusItemId)
                         }
                     }
-                    composable<MapRoute> {
+                    composable<MapRoute> { backStackEntry ->
+                        val route = backStackEntry.toRoute<MapRoute>()
                         CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides this) {
-                            MapScreen(vm, onOpenItem = { nav.openNotebook(it.notebookId, it.id) })
+                            MapScreen(vm, initialMemoryId = route.memoryId, onOpenItem = { nav.openNotebook(it.notebookId, it.id) })
                         }
                     }
                 }

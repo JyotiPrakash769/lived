@@ -17,11 +17,20 @@ Kotlin + Jetpack Compose, local-first, no account.
   snapshots, and a quick-add line.
 - **Notebooks.** Lists for a season, a year or a lifetime. Tick something off and it gets a
   dated "Lived" stamp, then glides down into the Lived section as a memory.
-- **Memories.** Each lived thing can hold a photo, a place, a date and a note.
+- **Memories.** Each lived thing can hold a photo, a place, a date and a note. Take a photo
+  in the app or pick one, and the place fills in from the photo's location if it has one.
 - **Map.** A hand-drawn style map with your memories pinned as photos. Tap one for a
-  "Remember this?" postcard and jump back to its page.
+  "Remember this?" postcard, share it as an image, or jump back to its page.
+- **On this day.** Optional reminders when something you lived happened on this day in an
+  earlier year.
+- **Widget.** A "this weekend" sticky for the home screen, with shuffle and "Lived it".
+- **Up next, your order.** Long-press and drag to reorder. Search across every notebook.
+- **Backup.** Save everything (lists and photos) to one zip and restore it on any phone.
 - **Day and night.** System, Day or Night, with a smooth blend between them.
 - **Feel.** Every action has its own haptic, tuned for Pixel, and all motion is spring-based.
+  A haptics lab in Settings lets you feel each one and set the strength.
+- **Accessible.** TalkBack labels for stamps, tallies and hearts, and "Move up/down"
+  actions in place of dragging.
 
 Your lists and photos stay on the phone in a small JSON file. No account and no analytics.
 The network is only used for map tiles and for looking up place names.
@@ -35,8 +44,17 @@ Open this folder in Android Studio and press Run, or from a terminal:
 ```
 
 Use the **release** build to judge smoothness. It is R8-optimised and ships baseline
-profiles; debug builds of Compose are noticeably slower. The release build is signed with
-the debug key so it installs for testing. Add your own signing config before Play.
+profiles; debug builds of Compose are noticeably slower.
+
+### Signing and releases
+
+Release builds are signed with the key in `keystore.properties` (project root or
+`~/lived-signing/`), or from the `LIVED_STORE_FILE`, `LIVED_STORE_PASSWORD`, `LIVED_KEY_ALIAS`
+and `LIVED_KEY_PASSWORD` environment variables. With none of those, it falls back to the debug
+key. Keystores and `keystore.properties` are git-ignored.
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: unit tests, a signed release build,
+and a GitHub release with the APK and its SHA-256. Notes come from `docs/releases/<tag>.md`.
 
 ## Where things live
 
@@ -49,7 +67,9 @@ the debug key so it installs for testing. Add your own signing config before Pla
 | Notebook + add/edit sheet | `ui/notebook/` |
 | Map + postcard sheet | `ui/map/MapScreen.kt`, `assets/map_style.json` (+ `_dark`) |
 | Paper textures, polaroids, stamp, tally, checkbox | `ui/components/` |
-| Data (JSON store, sample data) | `data/` |
+| Data (JSON store, backup, ordering, search) | `data/` (+ tests in `app/src/test/`) |
+| Reminders, widget, deep links | `system/` |
+| Settings + haptics lab | `ui/settings/SettingsSheet.kt` |
 
 ## Motion and haptics rules
 

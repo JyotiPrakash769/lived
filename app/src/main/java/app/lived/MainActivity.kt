@@ -1,5 +1,7 @@
 package app.lived
 
+import android.app.UiModeManager
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.os.VibratorManager
@@ -7,9 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,9 +22,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import app.lived.haptics.Haptics
 import app.lived.haptics.LocalHaptics
+import app.lived.system.DeepLink
 import app.lived.ui.LivedApp
 import app.lived.ui.theme.DarkPalette
 import app.lived.ui.theme.LightPalette
@@ -29,13 +33,27 @@ import app.lived.ui.theme.LivedTheme
 import app.lived.ui.theme.Palette
 
 class MainActivity : ComponentActivity() {
+    private val vm: LivedViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) DeepLink.from(intent)?.let { vm.pendingLink.value = it }
         val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator
         setContent {
-            val vm: LivedViewModel = viewModel()
             val data by vm.data.collectAsStateWithLifecycle()
+
+            // The theme choice is handed to Android as this app's own night mode, so the
+            // launch screen and widgets already match it before the app draws anything.
+            LaunchedEffect(data.themeMode) {
+                getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+                    when (data.themeMode) {
+                        "dark" -> UiModeManager.MODE_NIGHT_YES
+                        "light" -> UiModeManager.MODE_NIGHT_NO
+                        else -> UiModeManager.MODE_NIGHT_AUTO
+                    },
+                )
+            }
             val systemDark = isSystemInDarkTheme()
             val dark = when (data.themeMode) {
                 "dark" -> true
@@ -47,8 +65,9 @@ class MainActivity : ComponentActivity() {
             ThemeCrossfade(dark)
 
             val hapticsOn by rememberUpdatedState(data.hapticsEnabled)
+            val strength by rememberUpdatedState(data.hapticStrength)
             val view = LocalView.current
-            val haptics = remember(view) { Haptics(view, vibrator) { hapticsOn } }
+            val haptics = remember(view) { Haptics(view, vibrator, enabled = { hapticsOn }, strength = { strength }) }
             LivedTheme {
                 CompositionLocalProvider(LocalHaptics provides haptics) {
                     LivedApp(vm)
@@ -57,12 +76,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DeepLink.from(intent)?.let { vm.pendingLink.value = it }
+    }
+
     /**
      * Day/night switches blend every colour on screen with a soft spring rather than snapping,
      * and flip the system bar icons at the midpoint. uiMode is handled in-process (see the
      * manifest), so the activity is never recreated and nothing loses its place.
      */
-    @androidx.compose.runtime.Composable
+    @Composable
     private fun ThemeCrossfade(dark: Boolean) {
         LaunchedEffect(dark) {
             val bar = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)

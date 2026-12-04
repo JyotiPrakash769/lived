@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lists and photos go to the user's Google backup and move to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="lived.json" />
+        <include domain="file" path="photos/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="lived.json" />
+        <include domain="file" path="photos/" />
+    </device-transfer>
+</data-extraction-rules>

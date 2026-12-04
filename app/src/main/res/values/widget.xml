@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_sticky">#F6DD8A</color>
+    <color name="widget_ink">#2B2A26</color>
+    <color name="widget_sticky_ink">#5E4A12</color>
+    <color name="widget_button">#2F4B3C</color>
+    <color name="widget_button_text">#FBF6EA</color>
+    <string name="widget_name">This weekend</string>
+    <string name="widget_description">A thing to do this weekend from your current list. Shuffle it or tick it off.</string>
+</resources>
