@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lived.BuildConfigInfo
 import app.lived.LivedViewModel
 import app.lived.R
+import app.lived.system.Updates
 import app.lived.haptics.Haptic
 import app.lived.haptics.LocalHaptics
 import app.lived.system.Reminders
@@ -177,6 +178,44 @@ fun SettingsSheet(vm: LivedViewModel, onDismiss: () -> Unit) {
                         }
                     },
                 )
+            }
+
+            // Updates
+            Section("Updates")
+            var updatesOn by remember { mutableStateOf(Updates.enabled(context)) }
+            var updateStatus by remember { mutableStateOf<String?>(null) }
+            SwitchRow(
+                "Check for updates",
+                "Lived asks GitHub for a newer version at most twice a day, and offers to install it. Nothing about you is sent.",
+                updatesOn,
+            ) {
+                updatesOn = it
+                Updates.setEnabled(context, it)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Action(R.drawable.ic_download, "Check now") {
+                    updateStatus = "Checking…"
+                    scope.launch {
+                        when (vm.checkForUpdatesNow()) {
+                            LivedViewModel.CheckResult.Found -> {
+                                updateStatus = null
+                                onDismiss()
+                            }
+                            LivedViewModel.CheckResult.UpToDate -> {
+                                haptics.perform(Haptic.Confirm)
+                                updateStatus = "You have the latest version."
+                            }
+                            LivedViewModel.CheckResult.Offline -> {
+                                haptics.perform(Haptic.Reject)
+                                updateStatus = "Couldn't reach GitHub. Try again later."
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                AnimatedContent(updateStatus, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "updateStatus") { text ->
+                    if (text != null) Text(text, style = LivedType.Hand.copy(fontSize = 18.sp, color = LivedColors.Forest))
+                }
             }
 
             // Help

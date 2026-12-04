@@ -27,6 +27,8 @@ Kotlin + Jetpack Compose, local-first, no account.
   earlier year.
 - **Widget.** A "this weekend" sticky for the home screen, with shuffle and "Lived it".
 - **Up next, your order.** Long-press and drag to reorder. Search across every notebook.
+- **Updates.** Lived checks its GitHub releases and offers new versions in the app: download,
+  SHA-256 check, then Android's own "Update this app?" prompt. Can be turned off in Settings.
 - **Backup.** Save everything (lists and photos) to one zip and restore it on any phone.
 - **Day and night.** System, Day or Night, with a smooth blend between them.
 - **Feel.** Every action has its own haptic, tuned for Pixel, and all motion is spring-based.
@@ -35,7 +37,8 @@ Kotlin + Jetpack Compose, local-first, no account.
   actions in place of dragging.
 
 Your lists and photos stay on the phone in a small JSON file. No account and no analytics.
-The network is only used for map tiles and for looking up place names.
+The network is only used for map tiles, looking up place names, and checking GitHub for a
+newer version of Lived (which sends nothing about you).
 
 ## Run it
 

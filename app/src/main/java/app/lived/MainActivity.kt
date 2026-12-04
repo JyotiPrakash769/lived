@@ -26,6 +26,7 @@ import app.lived.haptics.Haptics
 import app.lived.haptics.LocalHaptics
 import app.lived.system.DeepLink
 import app.lived.ui.LivedApp
+import app.lived.ui.UpdateSheet
 import app.lived.ui.components.corkTexture
 import app.lived.ui.motion.Motion
 import app.lived.ui.tour.Tour
@@ -94,10 +95,19 @@ class MainActivity : ComponentActivity() {
                             val firstRun = remember { !data.tourSeen }
                             Tour(firstRun) { title, endsOn, idea -> vm.finishTour(title, endsOn, idea) }
                         }
+                        // A new version on GitHub: offer it once the user is past the tour.
+                        val update by vm.update.collectAsStateWithLifecycle()
+                        LaunchedEffect(data.tourSeen) { if (data.tourSeen) vm.checkForUpdatesIfDue() }
+                        update?.takeIf { data.tourSeen }?.let { UpdateSheet(vm, it) }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.resumeUpdate()
     }
 
     override fun onNewIntent(intent: Intent) {
