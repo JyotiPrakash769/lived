@@ -29,6 +29,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -134,6 +143,9 @@ fun BoardScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                // Shrink the scroll area to sit above the keyboard, so the focused
+                // "write one down" line scrolls up into view as the keyboard opens.
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp)
@@ -536,7 +548,27 @@ private fun QuickAdd(listTitle: String, modifier: Modifier, onAdd: (String) -> U
         }
     }
 
-    Column(modifier.fillMaxWidth()) {
+    // While typing, keep the whole paper strip (plus a little air) above the keyboard, and
+    // follow the keyboard as it slides up so the board rides along with it.
+    val bringIntoView = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    var stripSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
+    LaunchedEffect(focused, imeBottom) {
+        if (focused && imeBottom > 0) {
+            val air = with(density) { 20.dp.toPx() }
+            bringIntoView.bringIntoView(Rect(0f, -air, stripSize.width.toFloat(), stripSize.height + air))
+        }
+    }
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
+            .onSizeChanged { stripSize = it }
+            .onFocusChanged { focused = it.hasFocus },
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
